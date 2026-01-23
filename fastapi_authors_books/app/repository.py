@@ -1,5 +1,7 @@
+import cloudinary.uploader
 from sqlalchemy.orm import Session
-from . import models, schemas
+from app import models, schemas
+from fastapi import HTTPException
 
 # AUTHORS
 def get_authors(db: Session, skip: int = 0, limit: int = 100):
@@ -21,16 +23,23 @@ def get_books(db: Session, skip: int = 0, limit: int = 100):
 
 def get_book(db: Session, book_id: int):
     return db.query(models.Book).filter(models.Book.id == book_id).first()
-
 def create_book(db: Session, book: schemas.BookCreate):
-    db_book = models.Book(title=book.title)
+    # Check duplicate title
+    existing = db.query(models.Book).filter(models.Book.title == book.title).first()
+    if existing:
+        raise HTTPException(status_code=400, detail=f"Book '{book.title}' already exists.")
+
+    book_url_str = str(book.book_url) if book.book_url else None
+    db_book = models.Book(title=book.title, book_url=book_url_str)
     db.add(db_book)
     db.commit()
     db.refresh(db_book)
 
-    for author_id in book.author_ids:
+    for author_id in getattr(book, "author_ids", []):
         author = db.get(models.Author, author_id)
         if author:
             db_book.authors.append(author)
     db.commit()
     return db_book
+
+

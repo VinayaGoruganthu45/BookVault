@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Table, ForeignKey
+from sqlalchemy import Column, Integer, String, Table, ForeignKey,Boolean
 from sqlalchemy.orm import relationship
 from .database import Base
 
@@ -22,4 +22,15 @@ class Book(Base):
     __tablename__ = "books"
     id = Column(Integer, primary_key=True, index=True)
     title = Column(String, unique=True, index=True)
+    book_url = Column(String, nullable=True)
     authors = relationship("Author", secondary=author_book, back_populates="books")
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String, unique=True, index=True, nullable=False)
+    password = Column(String, nullable=False)
+    full_name = Column(String, nullable=True)
+    is_verified = Column(Boolean, default=False)

@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
-from . import models, database, repository
-from app.database import SessionLocal, engine
-from app import models, repository
+from . import database
+from app import models
+
 
 def seed_data():
     db: Session = next(database.get_db())  # get a session
