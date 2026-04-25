@@ -1,30 +1,68 @@
-import cloudinary.uploader
 from sqlalchemy.orm import Session
-from app import models, schemas
 from fastapi import HTTPException
 
-# AUTHORS
+from app import models, schemas
+
+
+# ───────────────────────── AUTHORS ─────────────────────────
+
 def get_authors(db: Session, skip: int = 0, limit: int = 100):
     return db.query(models.Author).offset(skip).limit(limit).all()
 
+
 def get_author(db: Session, author_id: int):
-    return db.query(models.Author).filter(models.Author.id == author_id).first()
+    author = db.query(models.Author).filter(models.Author.id == author_id).first()
+    if not author:
+        raise HTTPException(status_code=404, detail="Author not found")
+    return author
+
 
 def create_author(db: Session, author: schemas.AuthorCreate):
-    db_author = models.Author(name=author.name, birth_year=author.birth_year)
+    existing = db.query(models.Author).filter(models.Author.name == author.name).first()
+    if existing:
+        raise HTTPException(status_code=400, detail=f"Author '{author.name}' already exists.")
+    db_author = models.Author(
+        name=author.name,
+        birth_year=author.birth_year,
+        nationality=author.nationality,
+    )
     db.add(db_author)
     db.commit()
     db.refresh(db_author)
     return db_author
 
-# BOOKS
+
+def update_author(db: Session, author_id: int, author_update: schemas.AuthorUpdate):
+    db_author = get_author(db, author_id)
+    update_data = author_update.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(db_author, field, value)
+    db.commit()
+    db.refresh(db_author)
+    return db_author
+
+
+def delete_author(db: Session, author_id: int):
+    db_author = get_author(db, author_id)
+    db.delete(db_author)
+    db.commit()
+    return {"detail": f"Author '{db_author.name}' deleted successfully"}
+
+
+# ───────────────────────── BOOKS ─────────────────────────
+
 def get_books(db: Session, skip: int = 0, limit: int = 100):
     return db.query(models.Book).offset(skip).limit(limit).all()
 
+
 def get_book(db: Session, book_id: int):
-    return db.query(models.Book).filter(models.Book.id == book_id).first()
+    book = db.query(models.Book).filter(models.Book.id == book_id).first()
+    if not book:
+        raise HTTPException(status_code=404, detail="Book not found")
+    return book
+
+
 def create_book(db: Session, book: schemas.BookCreate):
-    # Check duplicate title
     existing = db.query(models.Book).filter(models.Book.title == book.title).first()
     if existing:
         raise HTTPException(status_code=400, detail=f"Book '{book.title}' already exists.")
@@ -35,11 +73,42 @@ def create_book(db: Session, book: schemas.BookCreate):
     db.commit()
     db.refresh(db_book)
 
-    for author_id in getattr(book, "author_ids", []):
-        author = db.get(models.Author, author_id)
-        if author:
-            db_book.authors.append(author)
+    # Attach authors
+    for author_id in book.author_ids:
+        author = db.query(models.Author).filter(models.Author.id == author_id).first()
+        if not author:
+            raise HTTPException(status_code=404, detail=f"Author with id {author_id} not found")
+        db_book.authors.append(author)
+
     db.commit()
+    db.refresh(db_book)
     return db_book
 
 
+def update_book(db: Session, book_id: int, book_update: schemas.BookUpdate):
+    db_book = get_book(db, book_id)
+    update_data = book_update.model_dump(exclude_unset=True)
+
+    # Handle author_ids separately
+    author_ids = update_data.pop("author_ids", None)
+    if author_ids is not None:
+        db_book.authors.clear()
+        for author_id in author_ids:
+            author = db.query(models.Author).filter(models.Author.id == author_id).first()
+            if not author:
+                raise HTTPException(status_code=404, detail=f"Author with id {author_id} not found")
+            db_book.authors.append(author)
+
+    for field, value in update_data.items():
+        setattr(db_book, field, value)
+
+    db.commit()
+    db.refresh(db_book)
+    return db_book
+
+
+def delete_book(db: Session, book_id: int):
+    db_book = get_book(db, book_id)
+    db.delete(db_book)
+    db.commit()
+    return {"detail": f"Book '{db_book.title}' deleted successfully"}
